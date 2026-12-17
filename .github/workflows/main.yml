@@ -159,6 +159,7 @@ jobs:
             }
           }
           EOF
+
       - name: Build Debug APK
         run: gradle assembleDebug --stacktrace || ./gradlew assembleDebug --stacktrace
 
