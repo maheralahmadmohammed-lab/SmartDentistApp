@@ -37,6 +37,11 @@ jobs:
         run: |
           mkdir -p app/src/main/java/com/smartdentist/clinic
           mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/res/mipmap-mdpi
+          mkdir -p app/src/main/res/mipmap-hdpi
+          mkdir -p app/src/main/res/mipmap-xhdpi
+          mkdir -p app/src/main/res/mipmap-xxhdpi
+          mkdir -p app/src/main/res/mipmap-xxxhdpi
           mkdir -p app/src/main/assets
 
           if [ -f "Smart_Dentist_App_Final.html" ]; then
@@ -44,6 +49,67 @@ jobs:
           else
             echo "<h1>Smart Dentist App</h1>" > app/src/main/assets/index.html
           fi
+
+          if [ -f "icon.png" ]; then
+            cp icon.png app/src/main/res/mipmap-mdpi/ic_launcher.png
+            cp icon.png app/src/main/res/mipmap-hdpi/ic_launcher.png
+            cp icon.png app/src/main/res/mipmap-xhdpi/ic_launcher.png
+            cp icon.png app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+            cp icon.png app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          fi
+
+          cat << 'EOF' >> app/src/main/assets/index.html
+          <style>
+            * {
+              -webkit-user-select: none !important;
+              -moz-user-select: none !important;
+              -ms-user-select: none !important;
+              user-select: none !important;
+              -webkit-touch-callout: none !important;
+            }
+            input, textarea, [contenteditable="true"] {
+              -webkit-user-select: text !important;
+              user-select: text !important;
+              -webkit-touch-callout: default !important;
+            }
+          </style>
+          <script>
+            document.addEventListener('contextmenu', function(e) {
+              if (!e.target.closest('input, textarea, [contenteditable="true"]')) {
+                e.preventDefault();
+              }
+            });
+
+            (function() {
+              const origCreateObjectURL = URL.createObjectURL;
+              const blobMap = new Map();
+              URL.createObjectURL = function(obj) {
+                const url = origCreateObjectURL.call(URL, obj);
+                if (obj instanceof Blob) {
+                  blobMap.set(url, obj);
+                }
+                return url;
+              };
+
+              document.addEventListener('click', function(e) {
+                const link = e.target.closest('a[download]');
+                if (!link) return;
+                const href = link.getAttribute('href') || '';
+                const filename = link.getAttribute('download') || 'backup.json';
+                if (href.startsWith('blob:') && blobMap.has(href) && window.AndroidBackupBridge) {
+                  e.preventDefault();
+                  const blob = blobMap.get(href);
+                  const reader = new FileReader();
+                  reader.onloadend = function() {
+                    const base64data = reader.result.split(',')[1] || '';
+                    window.AndroidBackupBridge.saveBase64ToDownloads(filename, base64data);
+                  };
+                  reader.readAsDataURL(blob);
+                }
+              }, true);
+            })();
+          </script>
+          EOF
 
           cat << 'EOF' > settings.gradle
           pluginManagement {
@@ -120,8 +186,13 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET" />
+            <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+            <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
             <application
               android:allowBackup="true"
+              android:requestLegacyExternalStorage="true"
+              android:icon="@mipmap/ic_launcher"
+              android:roundIcon="@mipmap/ic_launcher"
               android:label="@string/app_name"
               android:supportsRtl="true"
               android:theme="@style/Theme.AppCompat.Light.NoActionBar">
@@ -140,24 +211,178 @@ jobs:
           cat << 'EOF' > app/src/main/java/com/smartdentist/clinic/MainActivity.java
           package com.smartdentist.clinic;
 
+          import android.app.DownloadManager;
+          import android.content.Intent;
+          import android.net.Uri;
           import android.os.Bundle;
+          import android.os.Environment;
+          import android.util.Base64;
+          import android.view.View;
+          import android.webkit.CookieManager;
+          import android.webkit.DownloadListener;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.URLUtil;
+          import android.webkit.ValueCallback;
+          import android.webkit.WebChromeClient;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
+          import android.widget.Toast;
+          import androidx.annotation.Nullable;
           import androidx.appcompat.app.AppCompatActivity;
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.IOException;
 
           public class MainActivity extends AppCompatActivity {
+            private static final int FILE_CHOOSER_REQUEST_CODE = 1001;
+            private ValueCallback<Uri[]> filePathCallback;
+            private WebView webView;
+
+            public class BackupBridge {
+              @JavascriptInterface
+              public void saveBase64ToDownloads(String fileName, String base64Data) {
+                runOnUiThread(new Runnable() {
+                  @Override
+                  public void run() {
+                    try {
+                      String safeName = (fileName == null || fileName.trim().isEmpty())
+                          ? "smart_dentist_backup.json"
+                          : fileName.trim();
+                      byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
+                      File downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                      if (!downloadsDir.exists()) {
+                        downloadsDir.mkdirs();
+                      }
+                      File outFile = new File(downloadsDir, safeName);
+                      try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                        fos.write(bytes);
+                        fos.flush();
+                      }
+                      Toast.makeText(MainActivity.this, "تم حفظ النسخة الاحتياطية في التنزيلات: " + safeName, Toast.LENGTH_LONG).show();
+                    } catch (Exception e) {
+                      Toast.makeText(MainActivity.this, "تعذر حفظ النسخة الاحتياطية", Toast.LENGTH_SHORT).show();
+                    }
+                  }
+                });
+              }
+            }
+
             @Override
             protected void onCreate(Bundle savedInstanceState) {
               super.onCreate(savedInstanceState);
-              WebView webView = new WebView(this);
+              webView = new WebView(this);
               WebSettings settings = webView.getSettings();
               settings.setJavaScriptEnabled(true);
               settings.setDomStorageEnabled(true);
               settings.setAllowFileAccess(true);
+              settings.setAllowContentAccess(true);
+
+              webView.addJavascriptInterface(new BackupBridge(), "AndroidBackupBridge");
+
+              webView.setLongClickable(false);
+              webView.setHapticFeedbackEnabled(false);
+              webView.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override
+                public boolean onLongClick(View v) {
+                  return true;
+                }
+              });
+
               webView.setWebViewClient(new WebViewClient());
+
+              webView.setWebChromeClient(new WebChromeClient() {
+                @Override
+                public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams fileChooserParams) {
+                  if (filePathCallback != null) {
+                    filePathCallback.onReceiveValue(null);
+                  }
+                  filePathCallback = callback;
+                  Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                  intent.addCategory(Intent.CATEGORY_OPENABLE);
+                  intent.setType("*/*");
+                  startActivityForResult(Intent.createChooser(intent, "اختر ملف النسخة الاحتياطية"), FILE_CHOOSER_REQUEST_CODE);
+                  return true;
+                }
+              });
+
+              webView.setDownloadListener(new DownloadListener() {
+                @Override
+                public void onDownloadStart(String url, String userAgent, String contentDisposition, String mimeType, long contentLength) {
+                  try {
+                    if (url != null && url.startsWith("data:")) {
+                      saveDataUrlToDownloads(url, contentDisposition, mimeType);
+                      return;
+                    }
+                    String fileName = URLUtil.guessFileName(url, contentDisposition, mimeType);
+                    DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
+                    request.setMimeType(mimeType);
+                    String cookies = CookieManager.getInstance().getCookie(url);
+                    if (cookies != null) {
+                      request.addRequestHeader("cookie", cookies);
+                    }
+                    request.addRequestHeader("User-Agent", userAgent);
+                    request.setTitle(fileName);
+                    request.setDescription("جاري حفظ النسخة الاحتياطية...");
+                    request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                    request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
+                    DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                    if (dm != null) {
+                      dm.enqueue(request);
+                      Toast.makeText(MainActivity.this, "تم بدء حفظ الملف في التنزيلات", Toast.LENGTH_SHORT).show();
+                    }
+                  } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "تعذر حفظ الملف تلقائياً", Toast.LENGTH_SHORT).show();
+                  }
+                }
+              });
+
               webView.loadUrl("file:///android_asset/index.html");
               setContentView(webView);
+            }
+
+            private void saveDataUrlToDownloads(String dataUrl, String contentDisposition, String mimeType) {
+              try {
+                int commaIndex = dataUrl.indexOf(',');
+                if (commaIndex == -1) return;
+                String base64Data = dataUrl.substring(commaIndex + 1);
+                byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
+                String fileName = URLUtil.guessFileName("backup", contentDisposition, mimeType);
+                File downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                if (!downloadsDir.exists()) {
+                  downloadsDir.mkdirs();
+                }
+                File outFile = new File(downloadsDir, fileName);
+                try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                  fos.write(bytes);
+                  fos.flush();
+                }
+                Toast.makeText(this, "تم حفظ النسخة الاحتياطية في التنزيلات: " + fileName, Toast.LENGTH_LONG).show();
+              } catch (IOException e) {
+                Toast.makeText(this, "حدث خطأ أثناء حفظ النسخة الاحتياطية", Toast.LENGTH_SHORT).show();
+              }
+            }
+
+            @Override
+            protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+              super.onActivityResult(requestCode, resultCode, data);
+              if (requestCode == FILE_CHOOSER_REQUEST_CODE) {
+                if (filePathCallback == null) return;
+                Uri[] results = null;
+                if (resultCode == RESULT_OK && data != null) {
+                  if (data.getData() != null) {
+                    results = new Uri[]{data.getData()};
+                  } else if (data.getClipData() != null) {
+                    int count = data.getClipData().getItemCount();
+                    results = new Uri[count];
+                    for (int i = 0; i < count; i++) {
+                      results[i] = data.getClipData().getItemAt(i).getUri();
+                    }
+                  }
+                }
+                filePathCallback.onReceiveValue(results);
+                filePathCallback = null;
+              }
             }
           }
           EOF
@@ -172,6 +397,9 @@ jobs:
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
+        with:
+        name: SmartDentistApp-Debug-APK
+        path: app/build/outputs/apk/debug/app-debug.apk
         if: always()
         with:
           name: SmartDentistApp-Debug-APK
