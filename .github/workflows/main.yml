@@ -389,9 +389,9 @@ jobs:
           }
           EOF
           - name: Setup Gradle Wrapper 8.7
-        run: |
-          gradle wrapper --gradle-version 8.7 --distribution-type bin
-          chmod +x ./gradlew
+          run: |
+            gradle wrapper --gradle-version 8.7 --distribution-type bin
+            chmod +x ./gradlew
 
       - name: Build Debug APK
         run: ./gradlew assembleDebug --stacktrace
