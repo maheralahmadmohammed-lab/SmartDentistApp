@@ -161,7 +161,6 @@ jobs:
         with:
           name: SmartDentistApp-Debug-APK
           path: app/build/outputs/apk/debug/app-debug.apk
-        if: always()
         with:
-          name: SmartDentistApp-Debug-APK
+          name: SmtDentistApp-Debug-APK
           path: app/build/outputs/apk/debug/app-debug.apk
