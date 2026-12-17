@@ -388,8 +388,7 @@ jobs:
             }
           }
           EOF
-
-      - name: Setup Gradle Wrapper 8.7
+          - name: Setup Gradle Wrapper 8.7
         run: |
           gradle wrapper --gradle-version 8.7 --distribution-type bin
           chmod +x ./gradlew
@@ -403,7 +402,5 @@ jobs:
         with:
           name: SmartDentistApp-Debug-APK
           path: app/build/outputs/apk/debug/app-debug.apk
-              </activity>
-            </application>
           </manifest>
           EOF
