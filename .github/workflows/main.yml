@@ -161,6 +161,3 @@ jobs:
         with:
           name: SmartDentistApp-Debug-APK
           path: app/build/outputs/apk/debug/app-debug.apk
-        with:
-          name: SmtDentistApp-Debug-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
