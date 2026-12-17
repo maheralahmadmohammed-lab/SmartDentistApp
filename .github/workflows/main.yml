@@ -66,7 +66,7 @@ jobs:
 
           cat << 'EOF' > build.gradle
           plugins {
-            id 'com.android.application' version '8.2.2' apply false
+            id 'com.android.application' version '8.5.2' apply false
           }
           EOF
 
@@ -107,7 +107,6 @@ jobs:
 
           dependencies {
             implementation 'androidx.appcompat:appcompat:1.6.1'
-            implementation 'androidx.webkit:webkit:1.9.0'
           }
           EOF
 
@@ -163,8 +162,13 @@ jobs:
           }
           EOF
 
+      - name: Setup Gradle Wrapper 8.7
+        run: |
+          gradle wrapper --gradle-version 8.7 --distribution-type bin
+          chmod +x ./gradlew
+
       - name: Build Debug APK
-        run: gradle assembleDebug --stacktrace || ./gradlew assembleDebug --stacktrace
+        run: ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
