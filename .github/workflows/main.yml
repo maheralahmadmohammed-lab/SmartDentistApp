@@ -42,12 +42,12 @@ jobs:
             cp Smart_Dentist_App_Final.html app/src/main/assets/index.html
           fi
 
-          cat << 'EOF' > settings.gradle
+          cat <<'EOF' > settings.gradle
 rootProject.name = "SmartDentistApp"
 include ':app'
 EOF
 
-          cat << 'EOF' > build.gradle
+          cat <<'EOF' > build.gradle
 buildscript {
   repositories {
     google()
@@ -65,7 +65,7 @@ allprojects {
 }
 EOF
 
-          cat << 'EOF' > app/build.gradle
+          cat <<'EOF' > app/build.gradle
 plugins {
   id 'com.android.application'
 }
@@ -94,7 +94,7 @@ dependencies {
 }
 EOF
 
-          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          cat <<'EOF' > app/src/main/AndroidManifest.xml
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.INTERNET" />
@@ -113,13 +113,13 @@ EOF
 </manifest>
 EOF
 
-          cat << 'EOF' > app/src/main/res/values/strings.xml
+          cat <<'EOF' > app/src/main/res/values/strings.xml
 <resources>
   <string name="app_name">Smart Dentist</string>
 </resources>
 EOF
 
-          cat << 'EOF' > app/src/main/java/com/smartdentist/clinic/MainActivity.java
+          cat <<'EOF' > app/src/main/java/com/smartdentist/clinic/MainActivity.java
 package com.smartdentist.clinic;
 
 import android.app.Activity;
@@ -266,6 +266,10 @@ EOF
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
+        if: always()
+        with:
+       name: SmartDentistApp-Debug-APK
+       path: app/build/outputs/apk/debug/app-debug.apk
         with:
           name: SmartDentistApp-Debug-APK
           path: app/build/outputs/apk/debug/app-debug.apk
